@@ -1,6 +1,7 @@
-"""Общие функции для экспериментов с кандидатами v7 и v8 в блокнотах 03, 03a и 03b."""
+"""Общие функции для экспериментов с кандидатами v7 и v8 в блокнотах 03–04."""
 
 import json
+import re
 import warnings
 
 import numpy as np
@@ -14,6 +15,9 @@ from sklearn.preprocessing import OneHotEncoder
 
 from .prices import currency_pattern_v7, currency_pattern_v8, extract_candidates
 from .splits import assign_folds, prepare_train
+
+
+B43_C = 10.0
 
 
 def load_clean_train(data_dir):
@@ -55,9 +59,10 @@ def candidate_rows(table, *, pattern):
                 "context": mask_context(message, item, pattern=pattern),
                 "text": item.text,
                 "value": item.value,
+                "scale": item.scale,
             })
 
-    return pd.DataFrame(rows, columns=["dialog", "message_index", "context", "text", "value"])
+    return pd.DataFrame(rows, columns=["dialog", "message_index", "context", "text", "value", "scale"])
 
 
 def build_candidates(train, folds=None, *, pattern=currency_pattern_v7):
@@ -227,13 +232,67 @@ def select_answers(train, candidates, scores, threshold):
     return best.reindex(train.index, fill_value="NONE")
 
 
-def predict_b43_v8(train, test):
-    """Обучаем B4.3 на всей очищенной выборке по схеме B и применяем к test."""
-    seller = ["prev_seller", "next_seller"]
+def restore_scale(items):
+    """Восстанавливаем разрядность относительно исходного максимума в диалоге."""
+    result = items.copy()
+    reference = items.groupby("dialog")["value"].transform("max")
+    eligible = items["scale"].eq("") & items["value"].gt(0) & items["value"].lt(reference)
+    for factor in (1_000, 1_000_000):
+        restored = items.loc[eligible, "value"] * factor
+        limit = reference.loc[eligible]
+        # Превышение до 25% включительно. Сравниваем без округления Decimal.
+        fits = (restored > limit) & (4 * restored <= 5 * limit)
+        selected = fits.index[fits]
+        result.loc[selected, "value"] = restored.loc[selected]
+    return result
 
+
+def predict_b6(train, test):
+    """B6 уточняет суммы только у кандидатов, прошедших фильтр B4.3."""
+    return predict_b43_v8(train, test, recover_scale=True)
+
+
+def local_context(context):
+    """По три слова с каждой стороны кандидата. [NUM] занимает одну позицию."""
+    left, marker, right = context.partition("[CAND]")
+    pattern = r"\[NUM\]|\w+"
+    return " ".join(re.findall(pattern, left)[-3:] + [marker] + re.findall(pattern, right)[:3])
+
+
+def model_inputs(items, neighbors, *, use_local=False):
+    inputs = make_amount_inputs(items).join(neighbors[["prev_seller", "next_seller"]])
+    if use_local:
+        inputs["local"] = items["context"].map(local_context)
+    return inputs
+
+
+def make_price_model(*, use_local=False):
+    columns = ["prev_seller", "next_seller"]
+    model = make_amount_model(["value"], char_range=(3, 5), neighbor_columns=columns)
+    if use_local:
+        # Добавляем отдельную матрицу TF-IDF к готовым признакам B4.3.
+        features = ColumnTransformer([
+            ("base", model[0], ["context", "value", *columns]),
+            ("local", make_word_tfidf(), "local"),
+        ])
+        model = make_pipeline(features, model[-1])
+    model[-1].set_params(alpha=1 / B43_C)
+    return model
+
+
+def price_answers(table, items, scores, *, recover_scale=False):
+    threshold = 0.5
+    if recover_scale:
+        items = restore_scale(items.loc[scores >= threshold])
+        scores = scores.loc[items.index]
+    return select_answers(table, items, scores, threshold)
+
+
+def predict_b43_v8(train, test, *, recover_scale=False, use_local=False):
+    """B4.3 и варианты с локальным контекстом и восстановлением разрядности."""
     def features(table, items):
-        context = collect_neighbors(table, items, pattern=currency_pattern_v8)
-        return make_amount_inputs(items).join(context[seller])
+        neighbors = collect_neighbors(table, items, pattern=currency_pattern_v8)
+        return model_inputs(items, neighbors, use_local=use_local)
 
     items = candidate_rows(test, pattern=currency_pattern_v8)
     if items.empty:
@@ -241,10 +300,10 @@ def predict_b43_v8(train, test):
 
     candidates = build_candidates(train, pattern=currency_pattern_v8)
     learn = candidates["B"].notna()
-    model = make_amount_model(["value"], char_range=(3, 5), neighbor_columns=seller)
+    model = make_price_model(use_local=use_local)
     model.fit(features(train, candidates).loc[learn], candidates.loc[learn, "B"].astype(int))
     scores = pd.Series(model.predict_proba(features(test, items))[:, 1], index=items.index)
-    return select_answers(test, items, scores, threshold=0.5)
+    return price_answers(test, items, scores, recover_scale=recover_scale)
 
 
 def error_counts(table, predictions):
