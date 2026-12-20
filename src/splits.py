@@ -15,11 +15,11 @@ def dialogue_key(payload):
 
 
 def prepare_train(train, val):
-    """Удаляем полные повторы, спорные группы и пересечения с val."""
+    """Убираем полные дубли, спорные ответы и точные совпадения payload с val."""
     clean = train.drop_duplicates().copy()
-    groups = clean["payload"].map(dialogue_key)
-    conflicts = clean.groupby(groups, sort=False)["target"].transform("nunique") > 1
-    overlap = groups.isin(val["payload"].map(dialogue_key))
+    # При очистке сравниваем исходные строки JSON, включая пробелы и регистр.
+    conflicts = clean.groupby("payload", sort=False)["target"].transform("nunique") > 1
+    overlap = clean["payload"].isin(val["payload"])
     return clean.loc[~conflicts & ~overlap].reset_index(drop=True)
 
 

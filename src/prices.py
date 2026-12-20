@@ -36,44 +36,62 @@ multipliers = {
     "лям": 1_000_000, "ляма": 1_000_000, "лямов": 1_000_000,
 }
 
-# Сначала проверяем длинные варианты, например «тыс.» перед «тыс».
-units = sorted(multipliers, key=len, reverse=True)
-scale_parts = []
-for unit in units:
-    part = re.escape(unit)
-    if not unit.endswith("."):
-        part += r"\b"
-    scale_parts.append(part)
 
-scale_suffix = "|".join(scale_parts)
+def build_scale_pattern(currency_pattern=None, *, omit_final_dot=False):
+    """Собираем варианты разрядности из ключей multipliers."""
+    ending = r"\b" if currency_pattern is None else rf"(?=\b|{currency_pattern})"
+    parts = []
+    # Сначала проверяем длинные варианты, например «тыс.» перед «тыс».
+    for unit in sorted(multipliers, key=len, reverse=True):
+        part = re.escape(unit)
+        if unit.endswith("."):
+            if omit_final_dot:
+                part += r"(?!\Z)"
+        else:
+            part += ending
+        parts.append(part)
+    return "|".join(parts)
 
-price_with_scale = re.compile(
-    rf"(?P<number>{decimal_pattern.pattern})(?:[ \t\u00a0\u202f]*(?:{scale_suffix}))?",
-    re.IGNORECASE,
-)
 
 gap = r"[ \t\u00a0\u202f]*"
 currency_sign = r"[₽$€]"
-currency = (
-    rf"{currency_sign}"
-    r"|(?:руб|р)\b\.?"
-    r"|(?:рубль|рубля|рублей|рубли|рублях|доллар(?:а|ов)?|евро|RUB|USD|EUR)\b"
-)
 
-# Слитно с валютой пишутся однобуквенные обозначения и сокращения,
-# для которых в словаре есть вариант с точкой («тр», «тысруб»).
-short_units = [unit for unit in units if len(unit) == 1 or unit + "." in multipliers]
-short_pattern = "|".join(re.escape(unit) for unit in short_units)
-joined_scale = rf"(?:{short_pattern})(?={currency})"
-scale = rf"(?:{scale_suffix}|{joined_scale})"
-
-currency_pattern = re.compile(
-    rf"(?:(?P<prefix>{currency_sign}){gap})?"
-    rf"(?P<number>{decimal_pattern.pattern})"
-    rf"(?:{gap}(?P<scale>{scale}))?"
-    rf"(?:{gap}(?P<currency>{currency}))?",
+price_with_scale = re.compile(
+    rf"(?P<number>{decimal_pattern.pattern})(?:{gap}(?:{build_scale_pattern()}))?",
     re.IGNORECASE,
 )
+
+
+def compile_currency_pattern(number_pattern, *, omit_final_dot=False):
+    # В v7 точка сокращения сохраняется, если за ней есть символ в реплике.
+    dot = r"(?:\.(?!\Z))?" if omit_final_dot else r"\.?"
+    currency = (
+        rf"{currency_sign}"
+        rf"|(?:руб|р)\b{dot}"
+        r"|(?:рубль|рубля|рублей|рубли|рублях|доллар(?:а|ов)?|евро|RUB|USD|EUR)\b"
+    )
+    scale = build_scale_pattern(currency, omit_final_dot=omit_final_dot)
+    return re.compile(
+        rf"(?:(?P<prefix>{currency_sign}){gap})?"
+        rf"(?P<number>{number_pattern})"
+        rf"(?:{gap}(?P<scale>{scale}))?"
+        rf"(?:{gap}(?P<currency>{currency}))?",
+        re.IGNORECASE,
+    )
+
+
+# В v5 и v6 один шаблон, различается только способ сравнения сумм.
+currency_pattern = compile_currency_pattern(decimal_pattern.pattern)
+
+# Проверяем группы тысяч до дробей. За каждой группой ровно три цифры.
+# Если дробная часть идёт после групп тысяч, её отделяет другой знак.
+grouped_number_pattern = (
+    rf"(?P<dot_groups>(?:{integer_pattern})(?:\.\d{{3}})+(?!\d)(?:,\d+)?)"
+    rf"|(?P<comma_groups>(?:{integer_pattern})(?:,\d{{3}})+(?!\d)(?:\.\d+)?)"
+    rf"|{decimal_pattern.pattern}"
+)
+currency_pattern_v7 = compile_currency_pattern(grouped_number_pattern, omit_final_dot=True)
+DEFAULT_PATTERN = currency_pattern_v7
 
 
 @dataclass(frozen=True)
@@ -92,7 +110,7 @@ class Candidate:
         return self.number * multipliers.get(self.scale.lower(), 1)
 
 
-def extract_candidates(payload, pattern=currency_pattern):
+def extract_candidates(payload, pattern=DEFAULT_PATTERN):
     """Оставляем каждое вхождение. end указывает на символ после суммы."""
     candidates = []
     for index, message in enumerate(json.loads(payload)):
@@ -100,19 +118,25 @@ def extract_candidates(payload, pattern=currency_pattern):
             continue
         for match in pattern.finditer(message["text"]):
             groups = match.groupdict()
+            number_text = groups.get("number", match.group(0))
+            if groups.get("dot_groups"):
+                number_text = number_text.replace(".", "")
+            elif groups.get("comma_groups"):
+                number_text = number_text.replace(",", "")
+
             candidates.append(Candidate(
                 text=match.group(0),
                 message_index=index,
                 start=match.start(),
                 end=match.end(),
-                number=decimal_value(groups.get("number", match.group(0))),
+                number=decimal_value(number_text),
                 scale=groups.get("scale") or "",
                 currency=groups.get("currency") or groups.get("prefix") or "",
             ))
     return candidates
 
 
-def predict_price(payload, pattern=currency_pattern, *, use_scale=True):
+def predict_price(payload, pattern=DEFAULT_PATTERN, *, use_scale=True):
     """При равенстве сохраняем первое вхождение по порядку диалога."""
     candidates = extract_candidates(payload, pattern)
     if not candidates:
@@ -122,3 +146,13 @@ def predict_price(payload, pattern=currency_pattern, *, use_scale=True):
     else:
         best = max(candidates, key=lambda item: item.number)
     return best.text
+
+
+def predict_v6(payload):
+    """Сравниваем суммы с учётом разрядности по правилам v6."""
+    return predict_price(payload, currency_pattern)
+
+
+def predict_v7(payload):
+    """Выбираем максимум с разделителями тысяч и правилом конечной точки."""
+    return predict_price(payload, currency_pattern_v7)
