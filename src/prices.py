@@ -31,18 +31,23 @@ multipliers = {
     "тыщ": 1_000, "тыща": 1_000, "тыщи": 1_000, "тыщу": 1_000,
     # Миллионы
     "кк": 1_000_000, "kk": 1_000_000, "кk": 1_000_000, "kк": 1_000_000,
-    "мил": 1_000_000, "мил.": 1_000_000, "млн": 1_000_000, "млн.": 1_000_000,
+    "мл": 1_000_000, "мил": 1_000_000, "мил.": 1_000_000,
+    "млн": 1_000_000, "млн.": 1_000_000,
     "миллион": 1_000_000, "миллиона": 1_000_000, "миллионов": 1_000_000,
     "лям": 1_000_000, "ляма": 1_000_000, "лямов": 1_000_000,
 }
 
 
-def build_scale_pattern(currency_pattern=None, *, omit_final_dot=False):
+# В старых экспериментах «мл» ещё не обозначало миллион.
+units_v4_to_v7 = tuple(unit for unit in multipliers if unit != "мл")
+
+
+def build_scale_pattern(currency_pattern=None, *, units=units_v4_to_v7, omit_final_dot=False):
     """Собираем варианты разрядности из ключей multipliers."""
     ending = r"\b" if currency_pattern is None else rf"(?=\b|{currency_pattern})"
     parts = []
     # Сначала проверяем длинные варианты, например «тыс.» перед «тыс».
-    for unit in sorted(multipliers, key=len, reverse=True):
+    for unit in sorted(units, key=len, reverse=True):
         part = re.escape(unit)
         if unit.endswith("."):
             if omit_final_dot:
@@ -62,15 +67,16 @@ price_with_scale = re.compile(
 )
 
 
-def compile_currency_pattern(number_pattern, *, omit_final_dot=False):
-    # В v7 точка сокращения сохраняется, если за ней есть символ в реплике.
-    dot = r"(?:\.(?!\Z))?" if omit_final_dot else r"\.?"
-    currency = (
+def currency_units(dot):
+    """Точка возможна только у сокращений «р» и «руб»."""
+    return (
         rf"{currency_sign}"
         rf"|(?:руб|р)\b{dot}"
         r"|(?:рубль|рубля|рублей|рубли|рублях|доллар(?:а|ов)?|евро|RUB|USD|EUR)\b"
     )
-    scale = build_scale_pattern(currency, omit_final_dot=omit_final_dot)
+
+
+def price_pattern(number_pattern, scale, currency):
     return re.compile(
         rf"(?:(?P<prefix>{currency_sign}){gap})?"
         rf"(?P<number>{number_pattern})"
@@ -80,17 +86,61 @@ def compile_currency_pattern(number_pattern, *, omit_final_dot=False):
     )
 
 
+def compile_currency_pattern(number_pattern, *, omit_final_dot=False):
+    # В v7 точка сокращения сохраняется, если за ней есть символ в реплике.
+    dot = r"(?:\.(?!\Z))?" if omit_final_dot else r"\.?"
+    currency = currency_units(dot)
+    scale = build_scale_pattern(currency, omit_final_dot=omit_final_dot)
+    return price_pattern(number_pattern, scale, currency)
+
+
 # В v5 и v6 один шаблон, различается только способ сравнения сумм.
 currency_pattern = compile_currency_pattern(decimal_pattern.pattern)
 
-# Проверяем группы тысяч до дробей. За каждой группой ровно три цифры.
-# Если дробная часть идёт после групп тысяч, её отделяет другой знак.
-grouped_number_pattern = (
-    rf"(?P<dot_groups>(?:{integer_pattern})(?:\.\d{{3}})+(?!\d)(?:,\d+)?)"
-    rf"|(?P<comma_groups>(?:{integer_pattern})(?:,\d{{3}})+(?!\d)(?:\.\d+)?)"
-    rf"|{decimal_pattern.pattern}"
-)
+
+def build_grouped_number_pattern(integer):
+    # Проверяем группы тысяч до дробей. После групп тысяч дробь отделяет другой знак.
+    return (
+        rf"(?P<dot_groups>(?:{integer})(?:\.\d{{3}})+(?!\d)(?:,\d+)?)"
+        rf"|(?P<comma_groups>(?:{integer})(?:,\d{{3}})+(?!\d)(?:\.\d+)?)"
+        rf"|(?:{integer})(?:[.,]\d+)?"
+    )
+
+
+grouped_number_pattern = build_grouped_number_pattern(integer_pattern)
+
 currency_pattern_v7 = compile_currency_pattern(grouped_number_pattern, omit_final_dot=True)
+
+
+def compile_v8_pattern(number_pattern, *, units=multipliers):
+    """Сохраняем обе точки в «т.р.», но не одиночную в конце «тыс.» или «руб.»."""
+    currency = currency_units(dot="")
+    plain_units = [unit for unit in units if not unit.endswith(".")]
+    plain_scale = build_scale_pattern(currency, units=plain_units)
+
+    # В «тыс. руб.» точку после разрядности берём только перед валютой.
+    dotted_units = [re.escape(unit) for unit in units if unit.endswith(".")]
+    dotted_scale = rf"(?P<dotted>{'|'.join(dotted_units)})(?={gap}(?:{currency}))"
+    scale = rf"{dotted_scale}|{plain_scale}"
+
+    # Условие (?(dotted)...) разрешает точку после «р» или «руб»,
+    # только если ранее совпало сокращение с точкой из группы dotted.
+    currency = currency_units(dot=r"(?(dotted)\.?)")
+    return price_pattern(number_pattern, scale, currency)
+
+
+# Например, «1250 000» и «15  000». Между группами не переходим на новую строку.
+integer_pattern_v8 = r"\d{1,4}(?:[ \t\u00a0\u202f]+\d{3})+(?!\d)|\d+"
+spaced_number_pattern_v8 = build_grouped_number_pattern(integer_pattern_v8)
+
+# Сначала пробуем группы тысяч (1’850, 1'200'000), затем дробь (1'5).
+grouped_number_pattern_v8 = (
+    r"(?P<apostrophe_groups>\d+(?:['’]\d{3})+(?!\d)(?:[.,]\d+)?)"
+    r"|(?P<apostrophe_decimal>\d+['’]\d+)"
+    rf"|{spaced_number_pattern_v8}"
+)
+currency_pattern_v8 = compile_v8_pattern(grouped_number_pattern_v8)
+
 DEFAULT_PATTERN = currency_pattern_v7
 
 
@@ -123,6 +173,10 @@ def extract_candidates(payload, pattern=DEFAULT_PATTERN):
                 number_text = number_text.replace(".", "")
             elif groups.get("comma_groups"):
                 number_text = number_text.replace(",", "")
+            elif groups.get("apostrophe_groups"):
+                number_text = re.sub(r"['’]", "", number_text)
+            elif groups.get("apostrophe_decimal"):
+                number_text = re.sub(r"['’]", ".", number_text)
 
             candidates.append(Candidate(
                 text=match.group(0),
@@ -156,3 +210,8 @@ def predict_v6(payload):
 def predict_v7(payload):
     """Выбираем максимум с разделителями тысяч и правилом конечной точки."""
     return predict_price(payload, currency_pattern_v7)
+
+
+def predict_v8(payload):
+    """Выбираем максимум с правилами v8 для точек, пробелов, апострофов и «мл»."""
+    return predict_price(payload, currency_pattern_v8)

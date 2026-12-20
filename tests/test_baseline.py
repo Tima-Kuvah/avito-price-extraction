@@ -8,10 +8,12 @@ from src.metrics import avito_scores
 from src.prices import (
     currency_pattern,
     currency_pattern_v7,
+    currency_pattern_v8,
     extract_candidates,
     predict_price,
     predict_v6,
     predict_v7,
+    predict_v8,
     price_with_scale,
 )
 from src.splits import dialogue_key, prepare_train
@@ -87,6 +89,70 @@ class BaselineTests(unittest.TestCase):
                 candidate, = extract_candidates(chat(text), currency_pattern_v7)
                 self.assertEqual(candidate.text, expected)
                 self.assertEqual(text[candidate.start:candidate.end], expected)
+
+    def test_v8_abbreviations(self):
+        for text, expected in [
+            ("За 120 тыс. заберу", "120 тыс"),
+            ("За 500 руб. сегодня", "500 руб"),
+            ("За 15 т.р.", "15 т.р."),
+            ("За 15 тыс. руб.?", "15 тыс. руб."),
+            ("За 15 тыс. рублей.", "15 тыс. рублей"),
+            ("За 15 тыс. р", "15 тыс. р"),
+            ("За 15 тр.", "15 тр"),
+            ("За 15 тыс. Решайте", "15 тыс"),
+        ]:
+            with self.subTest(text=text):
+                item, = extract_candidates(chat(text), currency_pattern_v8)
+                self.assertEqual(item.text, expected)
+                self.assertEqual(text[item.start:item.end], expected)
+                self.assertEqual(predict_v8(chat(text)), expected)
+        self.assertEqual(predict_v7(chat("За 15 т.р.")), "15 т.р")
+
+    def test_v8_number_spacing(self):
+        for text, value in [
+            ("1250 000", 1_250_000),
+            ("15  000", 15_000),
+            ("1\t200\u202f000,50", Decimal("1200000.50")),
+            ("1.200.000 ₽", 1_200_000),
+        ]:
+            with self.subTest(text=text):
+                item, = extract_candidates(chat(text), currency_pattern_v8)
+                self.assertEqual(item.value, value)
+                self.assertEqual(item.text, text)
+        self.assertEqual(predict_v8(chat("15\n000")), "15")
+        self.assertEqual(predict_v7(chat("1250 000")), "1250")
+
+    def test_v8_apostrophes(self):
+        for amount, value in [
+            ("1’850", 1850),
+            ("1'5", Decimal("1.5")),
+            ("1'200'000,50 ₽", Decimal("1200000.50")),
+            ("1’25 млн", 1_250_000),
+            ("1'2345", Decimal("1.2345")),
+        ]:
+            with self.subTest(amount=amount):
+                text = f"За {amount} заберу"
+                item, = extract_candidates(chat(text), currency_pattern_v8)
+                self.assertEqual(item.value, value)
+                self.assertEqual(item.text, amount)
+                self.assertEqual(text[item.start:item.end], amount)
+        self.assertEqual(predict_v8(chat("1700 или 1’850")), "1’850")
+        self.assertEqual(predict_v8(chat("1'5 или 2")), "2")
+        self.assertEqual(predict_v8(chat("За '500' заберу")), "500")
+        self.assertEqual(predict_v7(chat("1700 или 1’850")), "1700")
+
+    def test_v8_million_abbreviation(self):
+        item, = extract_candidates(chat("За 1,5 МЛ"), currency_pattern_v8)
+        self.assertEqual(item.scale, "МЛ")
+        self.assertEqual(item.value, 1_500_000)
+        payload = chat("1,5 МЛ или 950 тысяч")
+        self.assertEqual(predict_v8(payload), "1,5 МЛ")
+        self.assertEqual(predict_v7(payload), "950 тысяч")
+        self.assertEqual(predict_v6(payload), "950 тысяч")
+        self.assertEqual(predict_v8(chat("2 млн")), "2 млн")
+        self.assertEqual(predict_v8(chat("2 млрд")), "2")
+        self.assertEqual(predict_v8(chat("5 млруб")), "5 млруб")
+        self.assertEqual(predict_v8(chat("Договоримся?")), "NONE")
 
     def test_ignore_seller_and_keep_positions(self):
         messages = [{"side": True, "text": "1000"}, {"side": False, "text": "500 и 500"}]
