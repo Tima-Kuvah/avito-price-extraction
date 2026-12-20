@@ -1,0 +1,99 @@
+{
+  "version": "R3.4",
+  "run": "r1-20261220-174148",
+  "oof_epoch": 10,
+  "thresholds": {
+    "Goods": 0.42,
+    "Realty": 0.48,
+    "Services": 0.36,
+    "Transport": 0.34
+  },
+  "weights": [
+    {
+      "fold": 0,
+      "epoch": 10,
+      "model": "DeepPavlov/rubert-base-cased-conversational",
+      "revision": "645946ce91842a52eaacb2705c77e59194145ffa",
+      "files": {
+        "added_tokens.json": "0f8c207160bd7503a553c1ef573845cacf720253126552502f80f77083bd9b10",
+        "config.json": "f528c9114a36bb4167b8a336202c5fddbcfe9dd9ddaac56835ffa556e353f266",
+        "model.safetensors": "2166ef029ae3b55ebc9a09158d085b359e4f304c8b47b12b41e4e820cef38735",
+        "special_tokens_map.json": "352dc6e73d7fd0a8461fc2526b36847ae88238a3e266fe878e36fdf27d866fa0",
+        "tokenizer.json": "cc09768af6c266ca511983cb3935dc6f825b31d620392c9ad6128d039f7aab29",
+        "tokenizer_config.json": "595dc02a398c6017770cc8b26dac224675725583a5605402c32501c9de839551",
+        "vocab.txt": "b0f49a91807c4e4807cb242cd664aa67911f767453de0adf053388cadb73a5b7"
+      },
+      "oof_sha256": "fb42383ae8372ae80a9896b3ce08bb6eafc5d67f7bf8671fb41e4cc13fe97731"
+    },
+    {
+      "fold": 1,
+      "epoch": 6,
+      "model": "DeepPavlov/rubert-base-cased-conversational",
+      "revision": "645946ce91842a52eaacb2705c77e59194145ffa",
+      "files": {
+        "added_tokens.json": "0f8c207160bd7503a553c1ef573845cacf720253126552502f80f77083bd9b10",
+        "config.json": "f528c9114a36bb4167b8a336202c5fddbcfe9dd9ddaac56835ffa556e353f266",
+        "model.safetensors": "7f2e81f6221919c449f1186c7fd57f37b6962168f9c34988a1654ce3116289d4",
+        "special_tokens_map.json": "352dc6e73d7fd0a8461fc2526b36847ae88238a3e266fe878e36fdf27d866fa0",
+        "tokenizer.json": "cc09768af6c266ca511983cb3935dc6f825b31d620392c9ad6128d039f7aab29",
+        "tokenizer_config.json": "595dc02a398c6017770cc8b26dac224675725583a5605402c32501c9de839551",
+        "vocab.txt": "b0f49a91807c4e4807cb242cd664aa67911f767453de0adf053388cadb73a5b7"
+      },
+      "oof_sha256": "abafa7f6c109701d42ae7e7f443601189b53dcb0245dd7f1f16da2b3eab8a4cf"
+    },
+    {
+      "fold": 2,
+      "epoch": 8,
+      "model": "DeepPavlov/rubert-base-cased-conversational",
+      "revision": "645946ce91842a52eaacb2705c77e59194145ffa",
+      "files": {
+        "added_tokens.json": "0f8c207160bd7503a553c1ef573845cacf720253126552502f80f77083bd9b10",
+        "config.json": "f528c9114a36bb4167b8a336202c5fddbcfe9dd9ddaac56835ffa556e353f266",
+        "model.safetensors": "7e477819061aa6a400758a6a56af247f808e86f73c424cf0b607283d17c53b09",
+        "special_tokens_map.json": "352dc6e73d7fd0a8461fc2526b36847ae88238a3e266fe878e36fdf27d866fa0",
+        "tokenizer.json": "cc09768af6c266ca511983cb3935dc6f825b31d620392c9ad6128d039f7aab29",
+        "tokenizer_config.json": "595dc02a398c6017770cc8b26dac224675725583a5605402c32501c9de839551",
+        "vocab.txt": "b0f49a91807c4e4807cb242cd664aa67911f767453de0adf053388cadb73a5b7"
+      },
+      "oof_sha256": "e344c2efb8ab3d06a99029597519da13833a1910a62bcc085cd06fc5f9613fce"
+    },
+    {
+      "fold": 3,
+      "epoch": 8,
+      "model": "DeepPavlov/rubert-base-cased-conversational",
+      "revision": "645946ce91842a52eaacb2705c77e59194145ffa",
+      "files": {
+        "added_tokens.json": "0f8c207160bd7503a553c1ef573845cacf720253126552502f80f77083bd9b10",
+        "config.json": "f528c9114a36bb4167b8a336202c5fddbcfe9dd9ddaac56835ffa556e353f266",
+        "model.safetensors": "faaf90642a0b6e7b7073900cc5cf9a2c02fc05a55de1e2189642640052502582",
+        "special_tokens_map.json": "352dc6e73d7fd0a8461fc2526b36847ae88238a3e266fe878e36fdf27d866fa0",
+        "tokenizer.json": "cc09768af6c266ca511983cb3935dc6f825b31d620392c9ad6128d039f7aab29",
+        "tokenizer_config.json": "595dc02a398c6017770cc8b26dac224675725583a5605402c32501c9de839551",
+        "vocab.txt": "b0f49a91807c4e4807cb242cd664aa67911f767453de0adf053388cadb73a5b7"
+      },
+      "oof_sha256": "58d00e1e363ea1d97c04a09dc8871e603aef2d7c906cd6bcdd1aae9528fac8d8"
+    },
+    {
+      "fold": 4,
+      "epoch": 7,
+      "model": "DeepPavlov/rubert-base-cased-conversational",
+      "revision": "645946ce91842a52eaacb2705c77e59194145ffa",
+      "files": {
+        "added_tokens.json": "0f8c207160bd7503a553c1ef573845cacf720253126552502f80f77083bd9b10",
+        "config.json": "f528c9114a36bb4167b8a336202c5fddbcfe9dd9ddaac56835ffa556e353f266",
+        "model.safetensors": "c16a4804095a69dbf645b602c8b7516eb7c05f2cbdf1f4702bf00073adb0c627",
+        "special_tokens_map.json": "352dc6e73d7fd0a8461fc2526b36847ae88238a3e266fe878e36fdf27d866fa0",
+        "tokenizer.json": "cc09768af6c266ca511983cb3935dc6f825b31d620392c9ad6128d039f7aab29",
+        "tokenizer_config.json": "595dc02a398c6017770cc8b26dac224675725583a5605402c32501c9de839551",
+        "vocab.txt": "b0f49a91807c4e4807cb242cd664aa67911f767453de0adf053388cadb73a5b7"
+      },
+      "oof_sha256": "a7b57de55fe873abc2eecfe858da6e577ca8421fc3b4889a6e923791157b209e"
+    }
+  ],
+  "scores_sha256": "7466d7b5122575968fe2ae02e7717a7439a0929aa533e089aba63e88dcee79ce",
+  "inputs": {
+    "train": "5a6312e4e1d2df940e194647ea6775b120170caf9e820641b8490e01b34e3d70",
+    "val": "19d424038a373db9539ddcbbd61371c309a034bc66d46dbd2610403ff60823e6",
+    "test": "65e360217585efa520e1ac7959b6d2a3fab107ea40c38950f76c11f5089b3d4c"
+  }
+}

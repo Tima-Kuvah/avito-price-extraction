@@ -12,7 +12,7 @@ from src.prices import currency_pattern_v8
 
 class FinalModelTests(unittest.TestCase):
     def test_v8_candidate_and_seller_context(self):
-        self.assertEqual(DEFAULT_VERSION, "b8.1")
+        self.assertEqual(DEFAULT_VERSION, "r3.4")
         messages = [
             {"side": True, "text": "Цена 1'600'000 руб."},
             {"side": False, "text": "За 1’200’000 в 19 заберу"},

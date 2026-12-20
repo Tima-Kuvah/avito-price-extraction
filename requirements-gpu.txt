@@ -1,0 +1,6 @@
+# PyTorch с CUDA уже установлен в образе. Фолды и токены подготовлены локально.
+numpy>=1.26,<2.4
+pandas>=2.2,<3.1
+scikit-learn>=1.5,<1.9
+transformers==4.57.6
+tokenizers==0.22.2

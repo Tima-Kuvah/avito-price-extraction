@@ -160,11 +160,11 @@ class Candidate:
         return self.number * multipliers.get(self.scale.lower(), 1)
 
 
-def extract_candidates(payload, pattern=DEFAULT_PATTERN):
-    """Оставляем каждое вхождение. end указывает на символ после суммы."""
+def extract_candidates(payload, pattern=DEFAULT_PATTERN, *, seller=False):
+    """По умолчанию ищем суммы покупателя. Для контекста можно выбрать продавца."""
     candidates = []
     for index, message in enumerate(json.loads(payload)):
-        if message["side"]:
+        if bool(message["side"]) != seller:
             continue
         for match in pattern.finditer(message["text"]):
             groups = match.groupdict()

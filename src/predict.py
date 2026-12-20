@@ -8,17 +8,21 @@ import pandas as pd
 from .prices import predict_v6, predict_v7, predict_v8
 
 PREDICTORS = {"v6": predict_v6, "v7": predict_v7, "v8": predict_v8}
-DEFAULT_VERSION = "b8.1"
+DEFAULT_VERSION = "r3.4"
 
 
 def main():
     parser = argparse.ArgumentParser(description=f"Получить answer.csv. По умолчанию используется {DEFAULT_VERSION.upper()}.")
     parser.add_argument("test_csv", type=Path)
     parser.add_argument("--output", type=Path, default=Path("answer.csv"))
+    parser.add_argument("--validate", action="store_true", help="Показать метрики R3.4 на val")
+    parser.add_argument("--release", type=Path, help="Папка с manifest.json и scores.npz для R3.4")
     parser.add_argument(
-        "--version", choices=["b4.3-v8", "b6", "b8", "b8.1", *PREDICTORS], default=DEFAULT_VERSION
+        "--version", choices=["r3.4", "b4.3-v8", "b6", "b8", "b8.1", *PREDICTORS], default=DEFAULT_VERSION
     )
     args = parser.parse_args()
+    if args.version != "r3.4" and (args.validate or args.release):
+        parser.error("--validate и --release доступны для R3.4")
     data_dir = args.test_csv.parent
     inputs = [args.test_csv, data_dir / "train.csv", data_dir / "val.csv"]
     if any(path.resolve() == args.output.resolve() for path in inputs):
@@ -27,7 +31,11 @@ def main():
     if not test["chat_id"].is_unique or test["chat_id"].str.strip().eq("").any():
         raise ValueError("Нужны уникальные непустые chat_id")
     answer = test[["chat_id"]].copy()
-    if args.version not in PREDICTORS:
+    if args.version == "r3.4":
+        from .rubert.release import RELEASE, reproduce
+
+        answer["target_price"] = reproduce(args.test_csv, test, args.release or RELEASE, validate=args.validate)
+    elif args.version not in PREDICTORS:
         from .ml import load_clean_train, predict_b43_v8
 
         answer["target_price"] = predict_b43_v8(

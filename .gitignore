@@ -224,5 +224,16 @@ __marimo__/
 
 # Avito: local data and predictions
 /data/
+/runs/
+*.pyz
+/r1-20*/
+/r2-20*/
+/r1s-20*/
+/r2s-20*/
 *.csv
 *.zip
+*.safetensors
+*.pt
+*.pth
+*.bin
+/catboost_info/
