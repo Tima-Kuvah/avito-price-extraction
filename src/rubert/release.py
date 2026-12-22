@@ -25,8 +25,8 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def reproduce(test_path, test, release=RELEASE, *, validate=False):
-    """Восстанавливаем признаки из исходных CSV, из архива берём только вероятности R1."""
+def checked_archive(test_path, release=RELEASE):
+    """Вернуть путь к оценкам после проверки входных файлов и порогов."""
     meta = json.loads((release / "manifest.json").read_text(encoding="utf-8"))
     paths = {"train": test_path.parent / "train.csv", "val": test_path.parent / "val.csv", "test": test_path}
     for name, path in paths.items():
@@ -35,6 +35,12 @@ def reproduce(test_path, test, release=RELEASE, *, validate=False):
     archive = release / "scores.npz"
     if sha256(archive) != meta["scores_sha256"] or meta["thresholds"] != THRESHOLDS:
         raise ValueError("Оценки или пороги не совпадают с зафиксированной версией")
+    return archive
+
+
+def reproduce(test_path, test, release=RELEASE, *, validate=False):
+    """Восстанавливаем признаки из исходных CSV, из архива берём только вероятности R1."""
+    archive = checked_archive(test_path, release)
     train, folds = load_train(test_path.parent)
     items = build_candidates(train, folds, pattern=currency_pattern_v8)
     with np.load(archive, allow_pickle=False) as scores:
@@ -46,7 +52,7 @@ def reproduce(test_path, test, release=RELEASE, *, validate=False):
     frame = booster_inputs(train, items, base, context, "R3.4")
     model = fit(frame, items["A"], "hist")
     if validate:
-        val = pd.read_csv(paths["val"], dtype="string", keep_default_na=False)
+        val = pd.read_csv(test_path.parent / "val.csv", dtype="string", keep_default_na=False)
         prediction = apply_booster(model, val, val_scores)
         f1 = avito_scores(val, prediction)["F1"]
         print(f1.round(5).to_string(), f"\nMacro-F1 {f1.mean():.7f}")
